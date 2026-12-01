@@ -5,7 +5,7 @@ import { Timesheetactions } from './modules/timesheetactions/timesheetactions';
 import { Global } from "./modules/global/global";
 import { Configuration } from "./configuration";
 import { Timesheetimport } from './modules/timesheetimport/timesheetimport';
-import { AbstractModule } from './modules/AbstractModule'; 
+import { AbstractModule } from './modules/AbstractModule';
 import './index.less'
 
 class Unit4Enhancer {
@@ -52,7 +52,7 @@ class Unit4Enhancer {
             m.executeModule();
           }
         });
-      }  
+      }
     });
   }
 

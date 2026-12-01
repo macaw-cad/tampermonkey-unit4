@@ -18,7 +18,11 @@ export class Importer {
     public static getInstance(): Importer {
         if (!Importer.instance) {
             Importer.instance = new Importer();
-            window.addEventListener("beforeunload", (event) => { console.log("Page gets reloaded ...")});
+            window.addEventListener("beforeunload", (event) => {
+                console.log("Page gets reloaded ...");
+                // read by postBackDataList to avoid submitting the form a second time
+                (window as any).__ftzUnloading = true;
+            });
         }
         return Importer.instance;
     }
