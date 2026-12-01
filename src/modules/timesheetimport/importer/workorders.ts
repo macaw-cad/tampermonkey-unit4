@@ -1,5 +1,5 @@
 import { Utils } from "../../global/utils";
-import { FoundField, headerMatchesDay, ImportTask, ImportTaskResult, postBackDataList, setValueWithoutRequest } from "./importtask";
+import { FoundField, headerMatchesDay, ImportTask, ImportTaskResult, setValueWithoutRequest } from "./importtask";
 
 export type WorkOrder = {
     workOrder: string;
@@ -260,11 +260,6 @@ abstract class WOFieldImportTask extends WOImportTask {
                     field.field.dispatchEvent(new Event('blur'));
                     field.field.dispatchEvent(new KeyboardEvent('keydown', {code:"Tab", key:"Tab", keyCode: 9, which: 9, bubbles: true, cancelable: true}));
                     await this.wait(100);
-                    if (this.reloads && field.field.closest('datalistcontrol')) {
-                        // data list (work order, activity, ...): the simulated Tab only triggers Unit4's
-                        // lookup, send the server event of leaving the field like a user does
-                        await postBackDataList(field.field, this.value);
-                    }
                     // page may reload if value has changed
                     return this.reloads ? this.nextAfterReload() : this.next();
                 } else {

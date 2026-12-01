@@ -27,7 +27,7 @@ export function setValueWithoutRequest(input: HTMLInputElement, value: string) {
  * the page's globals are not visible, in that case the call runs in a short-lived script element
  * inside the page context.
  */
-export function callPageFunction(name: string, ...args: string[]) {
+function callPageFunction(name: string, ...args: string[]) {
   const fn = (window as any)[name];
   if (typeof fn === 'function') {
     fn(...args);
@@ -37,34 +37,6 @@ export function callPageFunction(name: string, ...args: string[]) {
   script.textContent = name + '(' + args.map(arg => JSON.stringify(arg)).join(', ') + ');';
   (document.head ?? document.documentElement).appendChild(script);
   script.remove();
-}
-
-/**
- * Send the request Unit4 sends when leaving a data list field (work order, activity, ...) after a
- * change. Its server event recalculates everything that depends on the value (project, activity,
- * and further fields used later on, e.g. for the transfer to the invoice base). Unit4 only sends it
- * when the field is really left by the user: with simulated events, its LeaveDataListControl fails
- * (no blur source element) and the request is never sent.
- *
- * Waits until Unit4's own lookup has taken over the value (RowValue), as when choosing it from the
- * list, then posts back with the data list control as event target.
- */
-export async function postBackDataList(editor: HTMLInputElement, value: string, timeoutMs = 5000) {
-  const control = editor.closest('datalistcontrol');
-  const rowValue = control?.querySelector('input[id$="_RowValue"]') as HTMLInputElement | null;
-  const expected = value.trim().toLowerCase();
-  for (let waited = 0; rowValue && rowValue.value.trim().toLowerCase() !== expected && waited < timeoutMs; waited += 100) {
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
-  // Unit4 might have sent the request itself meanwhile: do not submit the form twice
-  if ((window as any).__ftzUnloading) {
-    return;
-  }
-  const activeElement = editor.ownerDocument.querySelector('input[name$="PageActiveElement"]') as HTMLInputElement | null;
-  if (activeElement) {
-    activeElement.value = editor.id;
-  }
-  callPageFunction('__doPostBack', editor.name.replace(/\$Editor$/, '$Control'), '');
 }
 
 /**
