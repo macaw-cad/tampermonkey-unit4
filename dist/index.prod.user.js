@@ -2,7 +2,7 @@
 // @name          userscript-macaw-unit4
 // @description   Unit4 enhancements - will enhance the user interface and add some new features (macaw Unit4 only)
 // @namespace     https://ubw.unit4cloud.com/
-// @version       0.10.11
+// @version       0.10.12
 // @author        Carsten Wilhelm <carsten.wilhelm@macaw.net>
 // @source        https://github.com/macaw-cad/tampermonkey-unit4
 // @license       MIT
@@ -1049,7 +1049,7 @@ module.exports = "data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%
 var __webpack_exports__ = {};
 
 ;// ./package.json
-const package_namespaceObject = {"rE":"0.10.11"};
+const package_namespaceObject = {"rE":"0.10.12"};
 // EXTERNAL MODULE: ./node_modules/style-loader/dist/runtime/injectStylesIntoStyleTag.js
 var injectStylesIntoStyleTag = __webpack_require__("./node_modules/style-loader/dist/runtime/injectStylesIntoStyleTag.js");
 var injectStylesIntoStyleTag_default = /*#__PURE__*/__webpack_require__.n(injectStylesIntoStyleTag);
@@ -3634,7 +3634,7 @@ class WOImportTask extends ImportTask {
       case 'DescriptionImportTask':
         return new DescriptionImportTask(taskData.groupId, taskData.workOrder);
       case 'RowHoursImportTask':
-        return new RowHoursImportTask(taskData.groupId, taskData.workOrder, taskData.hours);
+        return new RowHoursImportTask(taskData.groupId, taskData.workOrder, taskData.hours, taskData.tried);
       case 'StartBreakRowImportTask':
         return new StartBreakRowImportTask(taskData.groupId);
       case 'WorkOrderSummaryTask':
@@ -3892,15 +3892,19 @@ class DescriptionImportTask extends WOFieldImportTask {
     return "Enter description for " + this.workOrder.workOrder;
   }
 }
-// enters the hours of all days into the active row at once. The values are only marked dirty and
-// sent with the next request (Add for the next row or Close editing mode), instead of one page
-// reload per day.
+// enters the hours of all days of the active row, one changed cell after the other like a user:
+// Unit4 sends a request when an hour cell is left, so the task runs again after each page reload
+// until all cells have their values. Unchanged cells are skipped. (Setting all cells at once and
+// sending them with the next request turned out to keep some hours from the invoice base.)
 class RowHoursImportTask extends WOImportTask {
   // day (weekday token like "mon" or ISO date, see headerMatchesDay) -> hours
 
-  constructor(groupId, workOrder, hours) {
+  // days entered already: if Unit4 did not take a value over, do not try it again (no endless loop)
+
+  constructor(groupId, workOrder, hours, tried = []) {
     super(groupId, workOrder);
     this.hours = hours;
+    this.tried = tried;
   }
   actionDescription() {
     return "Enter hours for " + (this.workOrder.workOrder || this.workOrder.description) + " on " + Object.keys(this.hours).join(', ');
@@ -3911,18 +3915,38 @@ class RowHoursImportTask extends WOImportTask {
     const headers = await this.waitForElements('.timeentry-section th[data-type=cell-weekday]');
     const cells = await this.waitForElements('.timeentry-section .EditRow [data-type=cell-weekday]');
     const missing = [];
-    Object.entries(this.hours).forEach(([day, hours]) => {
+    for (const [day, hours] of Object.entries(this.hours)) {
       const i = headers.findIndex(head => headerMatchesDay(head, day));
       const input = i >= 0 ? cells[i]?.querySelector('.InputCell input') : null;
-      if (input) {
-        // leave unchanged values alone (e.g. zeros in a new row on a repeated import)
-        if (Math.abs((Utils.toNumber(input.value) || 0) - hours) > 0.001) {
-          setValueWithoutRequest(input, Utils.toLocaleString(hours));
-        }
-      } else {
+      if (!input) {
         missing.push(day);
+        continue;
       }
-    });
+      // leave unchanged values alone (e.g. zeros in a new row on a repeated import)
+      if (Math.abs((Utils.toNumber(input.value) || 0) - hours) <= 0.001) {
+        continue;
+      }
+      if (this.tried.includes(day)) {
+        return this.failure(`Unit4 did not take over ${Utils.toLocaleString(hours)} hours on ${day}, current value: ${input.value}`);
+      }
+      this.tried.push(day);
+      // enter the cell like a user and leave it: Unit4 sends its request and reloads the page
+      input.focus();
+      await this.wait(100);
+      input.dispatchEvent(new Event('focus'));
+      input.value = Utils.toLocaleString(hours);
+      input.dispatchEvent(new Event('blur'));
+      input.dispatchEvent(new KeyboardEvent('keydown', {
+        code: "Tab",
+        key: "Tab",
+        keyCode: 9,
+        which: 9,
+        bubbles: true,
+        cancelable: true
+      }));
+      await this.wait(100);
+      return this.retryAfterReload();
+    }
     return missing.length > 0 ? this.failure(`Could not find hour field for ${missing.join(', ')}`) : this.next();
   }
 }
